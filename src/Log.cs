@@ -16,6 +16,14 @@ namespace RFIDlibra
 
         public event Action<string> Line;
 
+        private static Log shared;
+        private static readonly object sharedSync = new object();
+        /// <summary>Programmets ene log. Oprettes først, når den bruges, så en ekstra start (der bare viser den kørende) ikke laver en tom logfil.</summary>
+        public static Log Shared
+        {
+            get { lock (sharedSync) return shared ?? (shared = new Log()); }
+        }
+
         public string FilePath { get { return file; } }
 
         public Log()

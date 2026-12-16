@@ -378,21 +378,29 @@ namespace RFIDlibra
                     log.Write("Alarm " + word + ": ingen bøger på læseren");
                     return new CiceroServer.Result(400, "Inventory empty");
                 }
-                foreach (TagState t in tags.Values)
+                // Alle bøger forsøges, også når én fejler - ellers bliver én dårlig chip til, at ingen af bøgerne skifter alarm
+                List<TagState> done = new List<TagState>();
+                TagState firstBad = null;
+                string firstErr = null;
+                foreach (TagState t in tags.Values.ToList())
                 {
                     string err;
                     if (!reader.WriteAfi(t.Uid, value, out err))
                     {
                         Count("WriteAFIFail");
                         log.Write("Alarm " + word + " FEJLEDE på " + t.Label + ": " + err);
-                        Publish();
-                        return new CiceroServer.Result(500, "Failed activating alarm on id " + t.Mac + ", err: " + err + " ");
+                        if (firstBad == null) { firstBad = t; firstErr = err; }
+                        if (!reader.IsOpen) break;
+                        continue;
                     }
                     t.Afi = value;
                     Count("WriteAFISucc");
+                    done.Add(t);
                 }
-                log.Write("Alarm " + word + ": " + string.Join(", ", tags.Values.Select(x => x.Label)));
+                if (done.Count > 0) log.Write("Alarm " + word + ": " + string.Join(", ", done.Select(x => x.Label)));
                 Publish();
+                if (firstBad != null)
+                    return new CiceroServer.Result(500, "Failed activating alarm on id " + firstBad.Mac + ", err: " + firstErr + " ");
                 return new CiceroServer.Result(200, "OK");
             });
         }

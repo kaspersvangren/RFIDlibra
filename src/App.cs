@@ -8,12 +8,13 @@ using System.Security.Cryptography;
 using System.ServiceProcess;
 using System.Text;
 using System.Windows.Forms;
+using Microsoft.Win32;
 
 namespace RFIDlibra
 {
     public static class AppInfo
     {
-        public const string Version = "1.2.1";
+        public const string Version = "1.2.2";
 
         public static string DataDir
         {
@@ -44,7 +45,7 @@ namespace RFIDlibra
     /// </summary>
     public sealed class App : ApplicationContext, IToolBackend
     {
-        public readonly Log Log = new Log();
+        public readonly Log Log = Log.Shared;
         public Worker Worker { get; private set; }
 
         private readonly string token;
@@ -83,6 +84,10 @@ namespace RFIDlibra
 
             Log.Write("RFIDlibra " + AppInfo.Version + " startet" + (background ? " i baggrunden" : "") + ". Windows " + Environment.OSVersion.Version);
             if (Log.FilePath != null) Log.Write("Loggen gemmes også her: " + Log.FilePath);
+            Log.Write(StartInfo.Describe());
+            SystemEvents.SessionEnding += OnSessionEnding;
+            SystemEvents.PowerModeChanged += OnPowerModeChanged;
+            SystemEvents.SessionSwitch += OnSessionSwitch;
 
             server = new CiceroServer(Log, new Hub(this));
             server.Ui = new UiServer(this, token);
@@ -547,8 +552,28 @@ namespace RFIDlibra
             }
         }
 
+        private void OnSessionEnding(object sender, SessionEndingEventArgs e)
+        {
+            Log.Write(e.Reason == SessionEndReasons.Logoff ? "Windows logger af - RFIDlibra lukkes." : "Windows lukker ned eller genstarter - RFIDlibra lukkes.");
+        }
+
+        private void OnPowerModeChanged(object sender, PowerModeChangedEventArgs e)
+        {
+            if (e.Mode == PowerModes.Suspend) Log.Write("Pc'en går i dvale.");
+            else if (e.Mode == PowerModes.Resume) Log.Write("Pc'en er vågnet af dvale.");
+        }
+
+        private void OnSessionSwitch(object sender, SessionSwitchEventArgs e)
+        {
+            if (e.Reason == SessionSwitchReason.SessionLock) Log.Write("Skærmen blev låst.");
+            else if (e.Reason == SessionSwitchReason.SessionUnlock) Log.Write("Skærmen blev låst op.");
+        }
+
         private void Quit()
         {
+            SystemEvents.SessionEnding -= OnSessionEnding;
+            SystemEvents.PowerModeChanged -= OnPowerModeChanged;
+            SystemEvents.SessionSwitch -= OnSessionSwitch;
             timer.Stop();
             blinkTimer.Stop();
             Log.Write("Afslutter.");

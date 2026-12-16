@@ -32,10 +32,23 @@ namespace RFIDlibra
                     if (!background) ShowRunning();
                     return;
                 }
-                try { SetProcessDPIAware(); } catch { }
-                Application.EnableVisualStyles();
-                Application.SetCompatibleTextRenderingDefault(false);
-                Application.Run(new App(background));
+                // Nedbrud skal stå i loggen - ellers kan et nedbrud ikke skelnes fra, at Windows lukkede programmet
+                AppDomain.CurrentDomain.UnhandledException += (s, e) =>
+                    Log.Shared.Write("NEDBRUD - RFIDlibra stopper: " + e.ExceptionObject);
+                Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+                Application.ThreadException += (s, e) =>
+                    Log.Shared.Write("Uventet fejl (RFIDlibra kører videre): " + e.Exception);
+                try
+                {
+                    try { SetProcessDPIAware(); } catch { }
+                    Application.EnableVisualStyles();
+                    Application.SetCompatibleTextRenderingDefault(false);
+                    Application.Run(new App(background));
+                }
+                catch (Exception ex)
+                {
+                    Log.Shared.Write("NEDBRUD - RFIDlibra stopper: " + ex);
+                }
             }
         }
 

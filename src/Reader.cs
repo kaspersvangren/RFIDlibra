@@ -450,6 +450,20 @@ namespace RFIDlibra
             return all != null && all.Length == 32 ? all : null;
         }
 
+        /// <summary>Chippens egen fejlkode ved 0x95 (ISO 15693), så det kan ses, om fx alarmen er låst på chippen.</summary>
+        private static string DataText(Protocol.Response r)
+        {
+            if (r.Status != 0x95 || r.Data == null || r.Data.Length == 0) return "";
+            switch (r.Data[0])
+            {
+                case 0x01: return " (chippen: kommandoen understøttes ikke)";
+                case 0x12: return " (chippen: alarmen er låst og kan ikke ændres)";
+                case 0x13: return " (chippen: kunne ikke gemme)";
+                case 0x14: return " (chippen: kunne ikke låse)";
+                default: return " (chippens fejlkode 0x" + r.Data[0].ToString("X2") + ")";
+            }
+        }
+
         /// <summary>Skriver AFI (alarm) og læser den igen for at kontrollere den. Prøver op til 3 gange.</summary>
         public bool WriteAfi(byte[] uid, int value, out string error)
         {
@@ -457,11 +471,11 @@ namespace RFIDlibra
             for (int i = 1; i <= 3; i++)
             {
                 Protocol.Response r = Send(Protocol.CMD_ISO, Addressed(Protocol.ISO_WRITE_AFI, uid, (byte)value), "skriv alarm 0x" + value.ToString("X2"));
-                if (r != null && r.Status != 0x00) error = "læseren svarede " + Protocol.StatusText(r.Status);
+                string answer = r == null ? "intet svar fra læseren" : "læseren svarede " + Protocol.StatusText(r.Status) + DataText(r);
                 int? check = ReadAfi(uid);
                 if (check == value) return true;
-                if (check != null) error = "alarmen står stadig som 0x" + check.Value.ToString("X2");
-                else if (error == null) error = "kunne ikke kontrollere alarmen";
+                if (check != null) error = "alarmen står stadig som 0x" + check.Value.ToString("X2") + "; " + answer;
+                else error = "kunne ikke kontrollere alarmen; " + answer;
                 if (!IsOpen) break;
                 log.Write("  Alarmen blev ikke bekræftet (" + error + ") - prøver igen.");
             }
